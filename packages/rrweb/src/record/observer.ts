@@ -544,13 +544,13 @@ function getNestedCSSRulePositions(win: IWindow, rule: CSSRule): number[] {
   function recurse(childRule: CSSRule, pos: number[]) {
     if (
       (hasNestedCSSRule(win, 'CSSGroupingRule') &&
-        childRule.parentRule instanceof CSSGroupingRule) ||
+        childRule.parentRule instanceof win.CSSGroupingRule) ||
       (hasNestedCSSRule(win, 'CSSMediaRule') &&
-        childRule.parentRule instanceof CSSMediaRule) ||
+        childRule.parentRule instanceof win.CSSMediaRule) ||
       (hasNestedCSSRule(win, 'CSSSupportsRule') &&
-        childRule.parentRule instanceof CSSSupportsRule) ||
+        childRule.parentRule instanceof win.CSSSupportsRule) ||
       (hasNestedCSSRule(win, 'CSSConditionRule') &&
-        childRule.parentRule instanceof CSSConditionRule)
+        childRule.parentRule instanceof win.CSSConditionRule)
     ) {
       const rules = Array.from(
         (childRule.parentRule as GroupingCSSRule).cssRules,
@@ -839,7 +839,9 @@ function initStyleSheetObserver(
                 id,
                 styleId,
                 removes: [
-                  { index: [...getNestedCSSRulePositions(win, thisArg), index] },
+                  {
+                    index: [...getNestedCSSRulePositions(win, thisArg), index],
+                  },
                 ],
               });
             }
@@ -1383,7 +1385,10 @@ function hasNestedCSSRule(win: IWindow, prop: CSSGroupingProp): boolean {
   return typeof win[prop] !== 'undefined';
 }
 
-function canMonkeyPatchNestedCSSRule(win: IWindow, prop: CSSGroupingProp): boolean {
+function canMonkeyPatchNestedCSSRule(
+  win: IWindow,
+  prop: CSSGroupingProp,
+): boolean {
   return Boolean(
     typeof win[prop] !== 'undefined' &&
       // Note: Generally, this check _shouldn't_ be necessary

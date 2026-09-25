@@ -27,6 +27,7 @@ import {
   type scrollCallback,
   type canvasMutationParam,
   type adoptedStyleSheetParam,
+  type IWindow,
 } from '@rrweb/types';
 import type { CrossOriginIframeMessageEventContent } from '../types';
 import { IframeManager } from './iframe-manager';
@@ -297,7 +298,7 @@ function record<T = eventWithTime>(
       });
   }
 
-  const processedNodeManager = new ProcessedNodeManager();
+  const processedNodeManager = new ProcessedNodeManager(win);
 
   canvasManager = new CanvasManager({
     recordCanvas,
@@ -382,7 +383,10 @@ function record<T = eventWithTime>(
         }
         if (hasShadowRoot(n)) {
           // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
-          shadowDomManager.addShadowRoot(dom.shadowRoot(n as Node)!, document);
+          shadowDomManager.addShadowRoot(
+            dom.shadowRoot(n as Node)!,
+            win.document,
+          );
         }
       },
       onIframeLoad: (iframe, childSn) => {
@@ -579,13 +583,17 @@ function record<T = eventWithTime>(
       init();
     } else {
       handlers.push(
-        on('DOMContentLoaded', () => {
-          wrappedEmit({
-            type: EventType.DomContentLoaded,
-            data: {},
-          });
-          if (recordAfter === 'DOMContentLoaded') init();
-        }, win.document),
+        on(
+          'DOMContentLoaded',
+          () => {
+            wrappedEmit({
+              type: EventType.DomContentLoaded,
+              data: {},
+            });
+            if (recordAfter === 'DOMContentLoaded') init();
+          },
+          win.document,
+        ),
       );
       handlers.push(
         on(

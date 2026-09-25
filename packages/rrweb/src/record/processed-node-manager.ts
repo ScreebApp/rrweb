@@ -1,3 +1,5 @@
+import type { IWindow } from '@rrweb/types';
+import { requestAnimationFrameIn } from '../utils';
 import type MutationBuffer from './mutation';
 
 /**
@@ -7,6 +9,8 @@ export default class ProcessedNodeManager {
   private nodeMap: WeakMap<Node, Set<MutationBuffer>> = new WeakMap();
 
   private active = false;
+
+  constructor(private win: IWindow) {}
 
   public inOtherBuffer(node: Node, thisBuffer: MutationBuffer) {
     const buffers = this.nodeMap.get(node);
@@ -18,7 +22,7 @@ export default class ProcessedNodeManager {
   public add(node: Node, buffer: MutationBuffer) {
     if (!this.active) {
       this.active = true;
-      requestAnimationFrame(() => {
+      requestAnimationFrameIn(this.win, () => {
         this.nodeMap = new WeakMap();
         this.active = false;
       });

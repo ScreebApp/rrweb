@@ -49,15 +49,15 @@ export function serializeArg(
   } else if (value === null) {
     return value;
   } else if (
-    value instanceof Float32Array ||
-    value instanceof Float64Array ||
-    value instanceof Int32Array ||
-    value instanceof Uint32Array ||
-    value instanceof Uint8Array ||
-    value instanceof Uint16Array ||
-    value instanceof Int16Array ||
-    value instanceof Int8Array ||
-    value instanceof Uint8ClampedArray
+    value instanceof win.Float32Array ||
+    value instanceof win.Float64Array ||
+    value instanceof win.Int32Array ||
+    value instanceof win.Uint32Array ||
+    value instanceof win.Uint8Array ||
+    value instanceof win.Uint16Array ||
+    value instanceof win.Int16Array ||
+    value instanceof win.Int8Array ||
+    value instanceof win.Uint8ClampedArray
   ) {
     const name = value.constructor.name;
     return {
@@ -68,7 +68,7 @@ export function serializeArg(
     // SharedArrayBuffer disabled on most browsers due to spectre.
     // More info: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/SharedArrayBuffer/SharedArrayBuffer
     // value instanceof SharedArrayBuffer ||
-    value instanceof ArrayBuffer
+    value instanceof win.ArrayBuffer
   ) {
     const name = value.constructor.name as 'ArrayBuffer';
     const base64 = encode(value);
@@ -77,7 +77,7 @@ export function serializeArg(
       rr_type: name,
       base64,
     };
-  } else if (value instanceof DataView) {
+  } else if (value instanceof win.DataView) {
     const name = value.constructor.name;
     return {
       rr_type: name,
@@ -87,14 +87,14 @@ export function serializeArg(
         value.byteLength,
       ],
     };
-  } else if (value instanceof HTMLImageElement) {
+  } else if (value instanceof win.HTMLImageElement) {
     const name = value.constructor.name;
     const { src } = value;
     return {
       rr_type: name,
       src,
     };
-  } else if (value instanceof HTMLCanvasElement) {
+  } else if (value instanceof win.HTMLCanvasElement) {
     const name = 'HTMLImageElement';
     // TODO: move `toDataURL` to web worker if possible
     const src = value.toDataURL(); // heavy on large canvas
@@ -102,7 +102,7 @@ export function serializeArg(
       rr_type: name,
       src,
     };
-  } else if (value instanceof ImageData) {
+  } else if (value instanceof win.ImageData) {
     const name = value.constructor.name;
     return {
       rr_type: name,

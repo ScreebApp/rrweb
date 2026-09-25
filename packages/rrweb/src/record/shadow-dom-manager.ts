@@ -46,7 +46,10 @@ export class ShadowDomManager {
   public init() {
     this.reset();
     // Patch 'attachShadow' to observe newly added shadow doms.
-    this.patchAttachShadow(Element, this.bypassOptions.win.document);
+    this.patchAttachShadow(
+      this.bypassOptions.win.Element,
+      this.bypassOptions.win.document,
+    );
   }
 
   public addShadowRoot(shadowRoot: ShadowRoot, doc: Document) {

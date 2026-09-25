@@ -43,7 +43,9 @@ export function genId(): number {
 }
 
 function getValidTagName(element: HTMLElement): Lowercase<string> {
-  if (element instanceof HTMLFormElement) {
+  // A form's tagName can be shadowed by a field named "tagName"; the brand check also holds for
+  // a form from another realm, which instanceof misses.
+  if (Object.prototype.toString.call(element) === '[object HTMLFormElement]') {
     return 'form';
   }
 

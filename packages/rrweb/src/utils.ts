@@ -153,16 +153,16 @@ export function getWindowScroll(win: Window) {
 export function getWindowHeight(win: Window): number {
   return (
     win.innerHeight ||
-    (win.document.documentElement?.clientHeight) ||
-    (win.document.body?.clientHeight)
+    win.document.documentElement?.clientHeight ||
+    win.document.body?.clientHeight
   );
 }
 
 export function getWindowWidth(win: Window): number {
   return (
     win.innerWidth ||
-    (win.document.documentElement?.clientWidth) ||
-    (win.document.body?.clientWidth)
+    win.document.documentElement?.clientWidth ||
+    win.document.body?.clientWidth
   );
 }
 
@@ -266,6 +266,30 @@ export function legacy_isTouchEvent(
   event: MouseEvent | TouchEvent | PointerEvent,
 ): event is TouchEvent {
   return Boolean((event as TouchEvent).changedTouches);
+}
+
+type WindowWithAngularZone = IWindow & {
+  Zone?: { __symbol__?: (key: string) => string };
+};
+
+/**
+ * The recorded window paces the work, not rrweb's own realm (a hidden iframe may not render
+ * frames); Angular's Zone copy is skipped, as it would run change detection on every frame.
+ */
+export function requestAnimationFrameIn(
+  win: IWindow,
+  callback: FrameRequestCallback,
+): number {
+  const zoneSymbol = (win as WindowWithAngularZone).Zone?.__symbol__?.(
+    'requestAnimationFrame',
+  );
+  const native =
+    (zoneSymbol &&
+      (win as unknown as Record<string, typeof requestAnimationFrame>)[
+        zoneSymbol
+      ]) ||
+    win.requestAnimationFrame;
+  return native.call(win, callback);
 }
 
 export function polyfill(win = window) {
