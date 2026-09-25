@@ -42,7 +42,6 @@ import {
   EventType,
   IncrementalSource,
   MouseInteractions,
-  PointerTypes,
   ReplayerEvents,
 } from '@rrweb/types';
 import type {
@@ -107,13 +106,13 @@ const defaultMouseTailConfig = {
   strokeStyle: 'red',
 } as const;
 
-// Trackpads emit touch-like events too: only a touch pointer means the session ran on a touch device.
+// Only a touch pointer emits TouchStart (a trackpad sends mouse pointer events). The recorder drops
+// pointerType from it as redundant, so the event type alone marks a touch device.
 function indicatesTouchDevice(e: eventWithTime) {
   return (
     e.type == EventType.IncrementalSnapshot &&
     e.data.source == IncrementalSource.MouseInteraction &&
-    e.data.type == MouseInteractions.TouchStart &&
-    e.data.pointerType === PointerTypes.Touch
+    e.data.type == MouseInteractions.TouchStart
   );
 }
 

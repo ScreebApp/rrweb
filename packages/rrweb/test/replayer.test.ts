@@ -89,6 +89,33 @@ describe('replayer', function () {
     });
   });
 
+  it('shows the touch cursor for a recording with a touch start', async () => {
+    // The recorder drops pointerType from TouchStart as redundant: the event type alone says touch.
+    const touchDevice = await page.evaluate(`
+      const { Replayer } = rrweb;
+      const last = events[events.length - 1];
+      const touchStart = {
+        type: 3,
+        data: { source: 2, type: 7, id: 1, x: 10, y: 10 },
+        timestamp: last.timestamp + 10,
+      };
+      const replayer = new Replayer([...events, touchStart]);
+      replayer.play();
+      replayer.wrapper.querySelector('.replayer-mouse').classList.contains('touch-device');
+    `);
+    expect(touchDevice).toBe(true);
+  });
+
+  it('keeps the mouse cursor for a recording without touch start', async () => {
+    const touchDevice = await page.evaluate(`
+      const { Replayer } = rrweb;
+      const replayer = new Replayer(events);
+      replayer.play();
+      replayer.wrapper.querySelector('.replayer-mouse').classList.contains('touch-device');
+    `);
+    expect(touchDevice).toBe(false);
+  });
+
   it('creates a replay iframe with the supported sandbox policy', async () => {
     const sandbox = await page.evaluate(`
       const { Replayer } = rrweb;
