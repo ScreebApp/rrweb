@@ -42,6 +42,7 @@ import {
   EventType,
   IncrementalSource,
   MouseInteractions,
+  PointerTypes,
   ReplayerEvents,
 } from '@rrweb/types';
 import type {
@@ -106,12 +107,13 @@ const defaultMouseTailConfig = {
   strokeStyle: 'red',
 } as const;
 
+// Trackpads emit touch-like events too: only a touch pointer means the session ran on a touch device.
 function indicatesTouchDevice(e: eventWithTime) {
   return (
     e.type == EventType.IncrementalSnapshot &&
-    (e.data.source == IncrementalSource.TouchMove ||
-      (e.data.source == IncrementalSource.MouseInteraction &&
-        e.data.type == MouseInteractions.TouchStart))
+    e.data.source == IncrementalSource.MouseInteraction &&
+    e.data.type == MouseInteractions.TouchStart &&
+    e.data.pointerType === PointerTypes.Touch
   );
 }
 
@@ -134,7 +136,8 @@ export class Replayer {
 
   private mouse: HTMLDivElement;
   private mouseTail: HTMLCanvasElement | null = null;
-  private tailPositions: Array<{ x: number; y: number }> = [];
+  private tailPositions: Array<{ x: number; y: number; t: number }> = [];
+  private mouseTailFrame: number | null = null;
 
   private emitter: Emitter = mitt();
 
@@ -558,6 +561,10 @@ export class Replayer {
    */
   public destroy() {
     this.pause();
+    if (this.mouseTailFrame !== null) {
+      cancelAnimationFrame(this.mouseTailFrame);
+      this.mouseTailFrame = null;
+    }
     this.mirror.reset();
     this.styleMirror.reset();
     this.mediaManager.reset();
@@ -2213,37 +2220,51 @@ export class Replayer {
     if (!this.mouseTail) {
       return;
     }
+    this.tailPositions.push({ ...position, t: performance.now() });
+    if (this.mouseTailFrame === null) {
+      this.mouseTailFrame = requestAnimationFrame(this.stepMouseTail);
+    }
+  }
 
+  // One frame loop fades the whole trail by age, instead of a timer and a full redraw per point.
+  private stepMouseTail = (timestamp: number) => {
+    this.mouseTailFrame = null;
+    const ctx = this.mouseTail?.getContext('2d');
+    if (!this.mouseTail || !ctx) {
+      return;
+    }
     const { lineCap, lineWidth, strokeStyle, duration } =
       this.config.mouseTail === true
         ? defaultMouseTailConfig
         : Object.assign({}, defaultMouseTailConfig, this.config.mouseTail);
+    const maxAge = duration / this.speedService.state.context.timer.speed;
 
-    const draw = () => {
-      if (!this.mouseTail) {
-        return;
+    this.tailPositions = this.tailPositions.filter(
+      (p) => timestamp - p.t <= maxAge,
+    );
+    ctx.clearRect(0, 0, this.mouseTail.width, this.mouseTail.height);
+    if (this.tailPositions.length < 2) {
+      if (this.tailPositions.length) {
+        this.mouseTailFrame = requestAnimationFrame(this.stepMouseTail);
       }
-      const ctx = this.mouseTail.getContext('2d');
-      if (!ctx || !this.tailPositions.length) {
-        return;
-      }
-      ctx.clearRect(0, 0, this.mouseTail.width, this.mouseTail.height);
+      return;
+    }
+
+    ctx.lineWidth = lineWidth;
+    ctx.lineCap = lineCap;
+    ctx.strokeStyle = strokeStyle;
+    for (let i = 1; i < this.tailPositions.length; i++) {
+      const prev = this.tailPositions[i - 1];
+      const curr = this.tailPositions[i];
+      ctx.globalAlpha = Math.max(0, 1 - (timestamp - curr.t) / maxAge);
       ctx.beginPath();
-      ctx.lineWidth = lineWidth;
-      ctx.lineCap = lineCap;
-      ctx.strokeStyle = strokeStyle;
-      ctx.moveTo(this.tailPositions[0].x, this.tailPositions[0].y);
-      this.tailPositions.forEach((p) => ctx.lineTo(p.x, p.y));
+      ctx.moveTo(prev.x, prev.y);
+      ctx.lineTo(curr.x, curr.y);
       ctx.stroke();
-    };
-
-    this.tailPositions.push(position);
-    draw();
-    setTimeout(() => {
-      this.tailPositions = this.tailPositions.filter((p) => p !== position);
-      draw();
-    }, duration / this.speedService.state.context.timer.speed);
-  }
+    }
+    ctx.globalAlpha = 1;
+    this.mouseTailFrame = requestAnimationFrame(this.stepMouseTail);
+  };
 
   private hoverElements(el: Element) {
     (this.lastHoveredRootNode || this.iframe.contentDocument)
