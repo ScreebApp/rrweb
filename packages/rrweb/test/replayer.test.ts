@@ -334,6 +334,105 @@ describe('replayer', function () {
     expect(currentState).toEqual('paused');
   });
 
+  describe('skip inactive', () => {
+    // Offsets from the first event: user moves at 2s, 30s and 31s, mutations in between.
+    const skipSetup = `
+      const { Replayer } = rrweb;
+      const t0 = events[0].timestamp;
+      const move = (at) => ({
+        type: 3,
+        data: { source: 1, positions: [{ x: 1, y: 1, id: 4, timeOffset: 0 }] },
+        timestamp: t0 + at,
+      });
+      const mutation = (at) => ({
+        type: 3,
+        data: { source: 0, texts: [], attributes: [], removes: [], adds: [] },
+        timestamp: t0 + at,
+      });
+      const replayer = new Replayer(
+        [...events.slice(0, 4), move(2000), mutation(5000), mutation(20000), move(30000), move(31000)],
+        { skipInactive: true, inactivePeriodThreshold: 7000 },
+      );
+      const skipState = () => [
+        replayer.speedService.state.value,
+        replayer.speedService.state.context.timer.speed,
+      ];
+    `;
+
+    it('skips when playing from inside an inactive period', async () => {
+      const state = await page.evaluate(`
+        ${skipSetup}
+        replayer.play(10000);
+        skipState();
+      `);
+      expect(state).toEqual(['skipping', 4]);
+    });
+
+    it('skips again after a pause inside an inactive period', async () => {
+      const state = await page.evaluate(`
+        ${skipSetup}
+        replayer.play(10000);
+        replayer.pause();
+        const paused = skipState();
+        replayer.play(10000);
+        [paused, skipState()];
+      `);
+      expect(state).toEqual([
+        ['normal', 1],
+        ['skipping', 4],
+      ]);
+    });
+
+    it('skips after seeking past the interaction ending a skip', async () => {
+      const state = await page.evaluate(`
+        ${skipSetup}
+        replayer.play(10000);
+        replayer.play(30500);
+        const active = skipState();
+        replayer.play(3000);
+        [active, skipState()];
+      `);
+      expect(state).toEqual([
+        ['normal', 1],
+        ['skipping', 5],
+      ]);
+    });
+
+    it('skips again after a speed change inside an inactive period', async () => {
+      const state = await page.evaluate(`
+        ${skipSetup}
+        replayer.play(10000);
+        replayer.setConfig({ speed: 2 });
+        const faster = skipState();
+        replayer.setConfig({ speed: 8 });
+        [faster, skipState()];
+      `);
+      expect(state).toEqual([
+        ['skipping', 4],
+        ['normal', 8],
+      ]);
+    });
+
+    it('does not scale the threshold with the speed', async () => {
+      const state = await page.evaluate(`
+        ${skipSetup}
+        replayer.setConfig({ speed: 4 });
+        replayer.play(3000);
+        skipState();
+      `);
+      expect(state).toEqual(['skipping', 5]);
+    });
+
+    it('does not skip in an active period', async () => {
+      const state = await page.evaluate(`
+        ${skipSetup}
+        replayer.play(30200);
+        skipState();
+      `);
+      expect(state).toEqual(['normal', 1]);
+    });
+  });
+
   it('can fast forward past StyleSheetRule changes on virtual elements', async () => {
     await page.evaluate(`events = ${JSON.stringify(styleSheetRuleEvents)}`);
     const actionLength = await page.evaluate(`

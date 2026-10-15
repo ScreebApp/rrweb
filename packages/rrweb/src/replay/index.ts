@@ -446,7 +446,7 @@ export class Replayer {
         key as keyof playerConfig
       ] = config[key as keyof playerConfig];
     });
-    if (!this.config.skipInactive) {
+    if (!this.config.skipInactive || typeof config.speed !== 'undefined') {
       this.backToNormal();
     }
     if (typeof config.speed !== 'undefined') {
@@ -456,6 +456,11 @@ export class Replayer {
           speed: config.speed,
         },
       });
+    }
+    if (this.service.state.matches('playing')) {
+      this.skipInactivePeriodAt(
+        this.service.state.context.events[0].timestamp + this.getCurrentTime(),
+      );
     }
     if (typeof config.mouseTail !== 'undefined') {
       if (config.mouseTail === false) {
@@ -520,12 +525,16 @@ export class Replayer {
    * @param timeOffset - number
    */
   public play(timeOffset = 0) {
+    // A skip planned from the previous position does not apply to the new one.
+    this.backToNormal();
     if (this.service.state.matches('paused')) {
       this.service.send({ type: 'PLAY', payload: { timeOffset } });
     } else {
       this.service.send({ type: 'PAUSE' });
       this.service.send({ type: 'PLAY', payload: { timeOffset } });
     }
+    // Events before the offset are cast synchronously and never check for a skip.
+    this.skipInactivePeriodAt(this.service.state.context.baselineTime);
     this.iframe.contentDocument
       ?.getElementsByTagName('html')[0]
       ?.classList.remove('rrweb-paused');
@@ -540,6 +549,7 @@ export class Replayer {
       this.play(timeOffset);
       this.service.send({ type: 'PAUSE' });
     }
+    this.backToNormal();
     this.iframe.contentDocument
       ?.getElementsByTagName('html')[0]
       ?.classList.add('rrweb-paused');
@@ -724,40 +734,9 @@ export class Replayer {
             return;
           }
           if (event === this.nextUserInteractionEvent) {
-            this.nextUserInteractionEvent = null;
             this.backToNormal();
           }
-          if (this.config.skipInactive && !this.nextUserInteractionEvent) {
-            for (const _event of this.service.state.context.events) {
-              if (_event.timestamp <= event.timestamp) {
-                continue;
-              }
-              if (this.isUserInteraction(_event)) {
-                if (
-                  // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
-                  _event.delay! - event.delay! >
-                  this.config.inactivePeriodThreshold *
-                    this.speedService.state.context.timer.speed
-                ) {
-                  this.nextUserInteractionEvent = _event;
-                }
-                break;
-              }
-            }
-            if (this.nextUserInteractionEvent) {
-              const skipTime =
-                // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
-                this.nextUserInteractionEvent.delay! - event.delay!;
-              const payload = {
-                speed: Math.min(
-                  Math.round(skipTime / SKIP_TIME_INTERVAL),
-                  this.config.maxSpeed,
-                ),
-              };
-              this.speedService.send({ type: 'FAST_FORWARD', payload });
-              this.emitter.emit(ReplayerEvents.SkipStart, payload);
-            }
-          }
+          this.skipInactivePeriodAt(event.timestamp);
         };
         break;
       default:
@@ -2289,6 +2268,63 @@ export class Replayer {
       event.data.source > IncrementalSource.Mutation &&
       event.data.source <= IncrementalSource.Input
     );
+  }
+
+  /**
+   * Fast-forwards to the next user interaction when `now` sits in an inactive
+   * period: more than inactivePeriodThreshold between the interactions around it.
+   */
+  private skipInactivePeriodAt(now: number) {
+    if (!this.config.skipInactive || this.nextUserInteractionEvent) {
+      return;
+    }
+    const { events } = this.service.state.context;
+    let lo = 0;
+    let hi = events.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >>> 1;
+      if (events[mid].timestamp <= now) {
+        lo = mid + 1;
+      } else {
+        hi = mid;
+      }
+    }
+    let next: eventWithTime | undefined;
+    for (let i = lo; i < events.length; i++) {
+      if (this.isUserInteraction(events[i])) {
+        next = events[i];
+        break;
+      }
+    }
+    if (!next) {
+      return;
+    }
+    let lastActiveTime = events[0].timestamp;
+    for (let i = lo - 1; i >= 0; i--) {
+      if (this.isUserInteraction(events[i])) {
+        lastActiveTime = events[i].timestamp;
+        break;
+      }
+    }
+    if (
+      next.timestamp - lastActiveTime <=
+      this.config.inactivePeriodThreshold
+    ) {
+      return;
+    }
+    // Set even when no skip is needed: the casts left in this period do not
+    // search again until it ends.
+    this.nextUserInteractionEvent = next;
+    const speed = Math.min(
+      Math.round((next.timestamp - now) / SKIP_TIME_INTERVAL),
+      this.config.maxSpeed,
+    );
+    if (speed <= this.speedService.state.context.timer.speed) {
+      return;
+    }
+    const payload = { speed };
+    this.speedService.send({ type: 'FAST_FORWARD', payload });
+    this.emitter.emit(ReplayerEvents.SkipStart, payload);
   }
 
   private backToNormal() {
