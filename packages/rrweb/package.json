@@ -1,6 +1,6 @@
 {
   "name": "@screeb/rrweb",
-  "version": "2.1.6-screeb.2",
+  "version": "2.1.6-screeb.3",
   "description": "record and replay the web",
   "scripts": {
     "prepare": "npm run prepack",
