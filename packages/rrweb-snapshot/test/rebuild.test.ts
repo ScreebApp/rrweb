@@ -177,6 +177,38 @@ describe('rebuild', function () {
       }
     });
 
+    it('rebuilds into a standards-mode document without reopening it', () => {
+      const doc = document.implementation.createHTMLDocument();
+      const open = vi.spyOn(doc, 'open');
+      const snapshot = {
+        ...simpleSnapshot,
+        childNodes: [
+          {
+            id: 4,
+            type: NodeType.DocumentType,
+            name: 'html',
+            publicId: '',
+            systemId: '',
+          },
+          ...simpleSnapshot.childNodes,
+        ],
+      };
+
+      for (let i = 0; i < 2; i++) {
+        rebuild(snapshot, {
+          doc,
+          cache,
+          mirror: createMirror(),
+          UNSAFE_allowUnprotectedRebuild: true,
+        });
+      }
+
+      expect(open).not.toHaveBeenCalled();
+      expect(doc.compatMode).toBe('CSS1Compat');
+      expect(doc.childNodes).toHaveLength(2);
+      expect(doc.documentElement.outerHTML).toBe('<html><body></body></html>');
+    });
+
     it('throws for sandbox policies other than exactly allow-same-origin', () => {
       for (const sandbox of [
         '',
