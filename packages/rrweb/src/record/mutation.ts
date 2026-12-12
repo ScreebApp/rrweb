@@ -247,9 +247,14 @@ export default class MutationBuffer {
             // eslint-disable-next-line no-constant-condition
             while (true) {
               nextSibling = dom.nextSibling(n);
-              if (this.addedSet.has(nextSibling as Node)) {
+              // An ignored sibling (slimDOM) has no id: the nextId is past it, so an added node there goes first.
+              let next = nextSibling;
+              while (next && this.mirror.getId(next) === IGNORED_NODE) {
+                next = dom.nextSibling(next);
+              }
+              if (this.addedSet.has(next as Node)) {
                 // keep going as we can't serialize a node before it's next sibling (nextId requirement)
-                n = nextSibling as Node;
+                n = next as Node;
                 continue;
               }
               break;

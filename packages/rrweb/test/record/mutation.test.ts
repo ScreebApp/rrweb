@@ -325,6 +325,37 @@ describe('mutation', () => {
     await assertSnapshot(mutations, true);
   });
 
+  it('ignored comment already there between added siblings, before a kept last child', async () => {
+    await setup('mutation-already-there.html');
+    await page.evaluate(() => {
+      const last = document.createElement('span');
+      last.id = 'last';
+      document.getElementById('with-comment').append(last);
+    });
+    await waitForRAF(page);
+    events = [];
+    await page.evaluate(() => {
+      const parent = document.getElementById('with-comment');
+      const before = document.createElement('div');
+      before.id = 'before';
+      const after = document.createElement('div');
+      after.id = 'after';
+      parent.insertBefore(before, parent.firstChild);
+      parent.insertBefore(after, document.getElementById('last'));
+    });
+    await waitForRAF(page);
+    const adds = events
+      .filter((e) => e.type === EventType.IncrementalSnapshot)
+      .flatMap(
+        (e) =>
+          (e.data as { adds?: { node: { attributes?: { id?: string } } }[] })
+            .adds ?? [],
+      )
+      .map((a) => a.node.attributes?.id)
+      .sort();
+    expect(adds).toEqual(['after', 'before']);
+  });
+
   it('blocked firstchild element already there', async () => {
     await setup('mutation-already-there.html');
     await page.evaluate(() => {
