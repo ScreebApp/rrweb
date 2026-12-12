@@ -45,6 +45,21 @@ describe('get last session', () => {
     ).toEqual(nextNextEvents);
   });
 
+  it('will not restart from a Meta that has no full snapshot of its own', () => {
+    const last = events[events.length - 1].timestamp;
+    const routeChange = {
+      type: EventType.Meta,
+      data: { href: 'http://localhost/next', width: 1000, height: 800 },
+      timestamp: last + 100,
+    } as eventWithTime;
+    const later = events.map((e) => ({ ...e, timestamp: e.timestamp + 60000 }));
+    const all = [...events, routeChange, ...later];
+    expect(discardPriorSnapshots(all, last + 200)).toEqual(all);
+    expect(
+      discardPriorSnapshots(all, later[later.length - 1].timestamp),
+    ).toEqual(later);
+  });
+
   it('will return all sessions when baseline time is prior time', () => {
     expect(discardPriorSnapshots(events, events[0].timestamp - 1000)).toEqual(
       events,

@@ -60,15 +60,26 @@ export type PlayerState =
     };
 
 /**
- * If the array have multiple meta and fullsnapshot events,
- * return the events from last meta to the end.
+ * Returns the events from the Meta of the last full snapshot at or before the baseline. A Meta
+ * alone (a recorder's route change) rebuilds nothing, so restarting from it would drop the page.
+ * With no full snapshot by then, from the last Meta a full snapshot follows.
  */
 export function discardPriorSnapshots(
   events: eventWithTime[],
   baselineTime: number,
 ): eventWithTime[] {
+  let start = events.length - 1;
+  while (
+    start >= 0 &&
+    !(
+      events[start].type === EventType.FullSnapshot &&
+      events[start].timestamp <= baselineTime
+    )
+  ) {
+    start--;
+  }
   let goFullSnapshot = false;
-  for (let idx = events.length - 1; idx >= 0; idx--) {
+  for (let idx = start < 0 ? events.length - 1 : start; idx >= 0; idx--) {
     const event = events[idx];
     if (event.type === EventType.FullSnapshot) {
       goFullSnapshot = true;
